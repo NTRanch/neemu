@@ -1,2 +1,6 @@
 # Rust build output - generated, never committed.
 /target
+
+# Nix flake build outputs
+result
+.direnv/
