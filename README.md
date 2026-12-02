@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/hero-neemu-zuzana.png" alt="Neemu — Zuzana, neemu's guide" width="100%">
+</p>
+
 # neemu
 
 mcp-name: io.github.NTRanch/neemu
@@ -29,7 +33,10 @@ else.
 
 The normative specification is `SPEC.md` in this repository.
 
-## Non-negotiable gates (enforced in server code)
+<div align="center">
+
+<details>
+<summary><strong>Non-negotiable gates (enforced in server code)</strong></summary>
 
 1. **Screen gate (decide()-class).** Every work exists in the
    registry with a determination before any extraction tool will
@@ -57,7 +64,10 @@ The normative specification is `SPEC.md` in this repository.
    over-class request (`refusal_gate_tier`), or a dead /
    non-commercial engine license all refuse.
 
-## Install
+</details>
+
+<details>
+<summary><strong>Install</strong></summary>
 
 From crates.io (NTRanch account):
 
@@ -72,7 +82,10 @@ cargo build --release
 # binary: target/release/neemu
 ```
 
-## Usage
+</details>
+
+<details>
+<summary><strong>Usage</strong></summary>
 
 Run the server over stdio:
 
@@ -103,7 +116,10 @@ A typical session flows through the gates in order:
    `neemu_derive_voice`, `neemu_emit_torori_cue`.
 6. Reads and export: `neemu_list_records`, `neemu_export`.
 
-## Verification
+</details>
+
+<details>
+<summary><strong>Verification</strong></summary>
 
 ```sh
 cargo test                              # full suite (138 tests at 1.0.0)
@@ -114,7 +130,10 @@ cargo fmt --check
 The gate record for this release is `GATE-REPORT.md`; the
 tools/list payload size record (EFLO) is `EFLO.md`.
 
-## Tool reference
+</details>
+
+<details>
+<summary><strong>Tool reference</strong></summary>
 
 All 15 tools ship a full object `inputSchema` with an explicit
 `properties` key, an `outputSchema`, and behaviour annotations
@@ -142,7 +161,10 @@ from birth. Unless noted, annotations are `readOnlyHint: false`,
 | `neemu_list_records` | `work_id` | Bounded paginated record listing by kind, server-computed counts. Gate records stay listable on excluded works (refusal trail); extraction kinds on a non-cleared work refuse. |
 | `neemu_export` | `work_id`, `bundle_kind` | Tier-checked bundle export of a cleared work's records (file emitted; no registry change). Training bundles refuse Tier A material (`tier_refusal` names the blocker); analysis accepts either tier. |
 
-## Error kinds
+</details>
+
+<details>
+<summary><strong>Error kinds</strong></summary>
 
 Gate refusals from a valid tool call are tool results with
 `isError` and a typed `error.kind` (SPEC §5) — never protocol
@@ -160,6 +182,13 @@ errors. Malformed arguments are JSON-RPC invalid params
 | `clonability_refusal` | A derivation refused on the rights/clonability gate: unassessed or NOT-CLONABLE voice, identity adaptation plan, target identity equal to the source speaker, or dead/non-commercial engine license. Detail kinds include `rights_artifact_missing` (no complete ConsentArtifact) and `refusal_gate_tier` (requested class above the evidence class). |
 | `conditioning_refusal` | A conditioning value outside torori's frozen schema range at cue-emit time — refused, never clamped. The emit-specific detail kind `missing_target_voice` names an unresolvable required `target_voice`. |
 
-## License
+</details>
+
+<details>
+<summary><strong>License</strong></summary>
 
 Apache-2.0.
+
+</details>
+
+</div>
