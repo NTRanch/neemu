@@ -72,7 +72,7 @@ The normative specification is `SPEC.md` in this repository.
 From crates.io (NTRanch account):
 
 ```sh
-cargo install neemu --version 1.0.0
+cargo install neemu --version 0.2.0
 ```
 
 From a checkout of this repository:
@@ -122,7 +122,7 @@ A typical session flows through the gates in order:
 <summary><strong>Verification</strong></summary>
 
 ```sh
-cargo test                              # full suite (138 tests at 1.0.0)
+cargo test                              # full suite (159 tests at 0.2.0)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
