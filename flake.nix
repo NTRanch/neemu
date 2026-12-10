@@ -66,5 +66,18 @@
           export NIX_FLAKE_DEVSHELL=1
         '';
       };
+
+      metadata = {
+        copyrightHolder = "Nice Thoughts Ranch";
+        description = "neemu";
+        format = "link-target/1";
+        license = "Apache-2.0";
+        name = "neemu";
+        path = ".";
+        revision = "8b3ce7bbbc386008bdb5f2178b21f7a1087a6339";
+        source = "https://github.com/NTRanch/neemu";
+        status = "enrolled";
+        target = "https://github.com/NTRanch/neemu";
+      };
     };
 }
