@@ -25,6 +25,7 @@
 
 pub mod accents;
 pub mod acts;
+pub mod app;
 pub mod blocklist;
 pub mod guard;
 pub mod media;
@@ -423,6 +424,27 @@ impl Neemu {
 
     pub fn root(&self) -> &PathBuf {
         &self.root
+    }
+
+    /// Every registered work record, in work-id order (the
+    /// registry's `works/` files are named by work id). The
+    /// determination board's enumeration; callers render
+    /// determination state from these records, never media.
+    pub fn list_works(&self) -> Vec<Value> {
+        let dir = self.root.join("works");
+        let mut ids = Vec::new();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if let Some(id) = name.strip_suffix(".json") {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+        ids.sort();
+        ids.iter()
+            .filter_map(|id| self.load_work(id).ok())
+            .collect()
     }
 
     fn read_json(&self, path: &PathBuf) -> Option<Value> {

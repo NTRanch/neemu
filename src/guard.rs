@@ -23,7 +23,10 @@
 //!   baseline's exact message); a frame with an `id` but no string
 //!   `method` earns the same error with an empty name, exactly as
 //!   the baseline answered it. Only `server/discover`, `ping`,
-//!   `tools/list`, and `tools/call` frames are forwarded. A
+//!   `tools/list`, `resources/list`, and shape-validated
+//!   `tools/call` / `resources/read` frames are forwarded (the
+//!   two resource methods arrived with the MCP Apps surface,
+//!   SEP-1865: the determination board is a `ui://` resource). A
 //!   non-object request is answered `-32600` (the fleet framing
 //!   contract — the baseline dropped those silently; itemized)
 //! - notifications (no `id`) are dropped silently and UNEXECUTED —
@@ -202,8 +205,11 @@ fn classify(line: &[u8]) -> Action {
                 .map_or(Value::Null, |v| Value::String(v.to_string()));
             Action::Respond(unsupported_version_frame(id, requested))
         }
-        "server/discover" | "ping" | "tools/list" => Action::Forward(normalize_params(value)),
+        "server/discover" | "ping" | "tools/list" | "resources/list" => {
+            Action::Forward(normalize_params(value))
+        }
         "tools/call" => classify_call(value, id),
+        "resources/read" => classify_read(value, id),
         _ => Action::Respond(error_frame(
             id,
             METHOD_NOT_FOUND,
@@ -237,6 +243,26 @@ fn classify_call(mut value: Value, id: Value) -> Action {
         }
     }
     Action::Forward(value)
+}
+
+/// Classify a `resources/read` frame: a missing or non-string
+/// `uri` is refused here with `-32602 "resources/read requires
+/// a uri"` (the pilot's guard shape, SEP-1865); a well-shaped
+/// read forwards to the handler, which owns the unknown-URI
+/// refusal.
+fn classify_read(value: Value, id: Value) -> Action {
+    let uri_ok = value
+        .get("params")
+        .and_then(|p| p.get("uri"))
+        .is_some_and(Value::is_string);
+    if !uri_ok {
+        return Action::Respond(error_frame(
+            id,
+            INVALID_PARAMS,
+            "resources/read requires a uri",
+        ));
+    }
+    Action::Forward(normalize_params(value))
 }
 
 /// The baseline ignored `params` on discover/list/ping entirely; a
@@ -511,11 +537,11 @@ mod tests {
 
     #[test]
     fn unknown_and_missing_methods_carry_the_baseline_text() {
-        let frame = "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"resources/list\",\"params\":{}}";
+        let frame = "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"prompts/list\",\"params\":{}}";
         match classify_str(frame) {
             Action::Respond(f) => {
                 assert_eq!(f["error"]["code"], METHOD_NOT_FOUND);
-                assert_eq!(f["error"]["message"], "method not found: resources/list");
+                assert_eq!(f["error"]["message"], "method not found: prompts/list");
             }
             other => panic!("expected respond, got {other:?}"),
         }
@@ -591,6 +617,34 @@ mod tests {
             match classify_json(&frame) {
                 Action::Forward(_) => {}
                 other => panic!("expected forward for {frame}, got {other:?}"),
+            }
+        }
+    }
+    #[test]
+    fn resources_frames_forward_and_malformed_reads_are_refused() {
+        // Well-shaped resources frames forward to the SDK.
+        for frame in [
+            json!({"id": 1, "method": "resources/list", "params": {"_meta": modern_meta()}}),
+            json!({"id": 2, "method": "resources/read", "params": {"uri": "ui://neemu/determination-board", "_meta": modern_meta()}}),
+        ] {
+            match classify_json(&frame) {
+                Action::Forward(_) => {}
+                other => panic!("expected forward for {frame}, got {other:?}"),
+            }
+        }
+        // Missing params, empty params, and a non-string uri are
+        // all refused at the guard with the pilot's exact shape.
+        for frame in [
+            json!({"id": 3, "method": "resources/read"}),
+            json!({"id": 4, "method": "resources/read", "params": {}}),
+            json!({"id": 5, "method": "resources/read", "params": {"uri": 7}}),
+        ] {
+            match classify_json(&frame) {
+                Action::Respond(f) => {
+                    assert_eq!(f["error"]["code"], INVALID_PARAMS);
+                    assert_eq!(f["error"]["message"], "resources/read requires a uri");
+                }
+                other => panic!("expected respond for {frame}, got {other:?}"),
             }
         }
     }

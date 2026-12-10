@@ -35,15 +35,17 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-    InitializeResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities,
-    Tool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ExtensionCapabilities,
+    Implementation, InitializeResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ReadResourceRequestParams, ReadResourceResult, ResourceContents,
+    ServerCapabilities, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
+use crate::app;
 use crate::profile::ToolProfile;
 use crate::tools;
 use crate::{CallError, Neemu};
@@ -84,7 +86,15 @@ fn tool_definitions_for(profile: &ToolProfile) -> Vec<Tool> {
                 .as_object()
                 .expect("input schema is an object")
                 .clone();
-            let mut tool = Tool::new(name, description, schema);
+            let mut tool = Tool::new(name.clone(), description, schema);
+            // The Apps link (SEP-1865): the determination board
+            // renders this tool's data, so its definition carries
+            // the board's URI. No other tool links anywhere, and
+            // no tool's results change — the link rides the
+            // definition only.
+            if name == "neemu_list_records" {
+                tool.meta = Some(app::tool_ui_meta());
+            }
             tool.output_schema = Some(Arc::new(
                 entry["outputSchema"]
                     .as_object()
@@ -146,10 +156,19 @@ impl ServerHandler for NeemuServer {
         // The baseline declared `tools.listChanged: false` (the
         // catalog is fixed for the process's life); keep the
         // declaration truthful on the modern envelope.
-        let mut capabilities = ServerCapabilities::builder().enable_tools().build();
+        let mut capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .build();
         if let Some(tools) = capabilities.tools.as_mut() {
             tools.list_changed = Some(false);
         }
+        // Advertise the Apps extension (SEP-1865): this server
+        // serves exactly one ui:// surface, the determination
+        // board (see `app`).
+        let mut extensions = ExtensionCapabilities::new();
+        extensions.insert(app::UI_EXTENSION_ID.to_string(), app::extension_settings());
+        capabilities.extensions = Some(extensions);
         let mut info = InitializeResult::default();
         info.protocol_version = ProtocolVersion::V_2026_07_28;
         info.capabilities = capabilities;
@@ -170,6 +189,44 @@ impl ServerHandler for NeemuServer {
             tools: tool_definitions_for(&self.profile),
             ..Default::default()
         })
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult {
+            resources: vec![app::board_resource()],
+            ..Default::default()
+        })
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<rmcp::model::ReadResourceResponse, ErrorData> {
+        if request.uri != app::BOARD_URI {
+            return Err(ErrorData::invalid_params(
+                format!("unknown resource: {}", request.uri),
+                None,
+            ));
+        }
+        // Render at read time from a fresh registry snapshot.
+        // The render is file IO over the registry; the dispatch
+        // mutex keeps it ordered against tool calls, exactly as
+        // the baseline's sequential front end ordered reads.
+        let _serialized = self.dispatch.lock().await;
+        Ok(
+            ReadResourceResult::new(vec![ResourceContents::TextResourceContents {
+                uri: app::BOARD_URI.to_string(),
+                mime_type: Some(app::APP_MIME_TYPE.to_string()),
+                text: app::render_board(&self.neemu),
+                meta: Some(app::resource_ui_meta()),
+            }])
+            .into(),
+        )
     }
 
     async fn call_tool(
