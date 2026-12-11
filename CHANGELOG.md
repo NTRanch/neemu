@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 2026-12-11
+
+- Fleet shape cure (2026-12-11): canonical Apache-2.0 LICENSE (holder: Nice Thoughts Ranch); agent-card invocation now names the /opt install path of record; identity stamps restamped to the landing commit.
+
 All notable changes to neemu. Versions follow the estate MCP
 1.0 program: the 0.2.0 tree was gate-passed and landed first;
 1.0.0 closes the in-tree records (G-N1 gate report, G-N4 EFLO
