@@ -24,7 +24,9 @@
 //!   `method` earns the same error with an empty name, exactly as
 //!   the baseline answered it. Only `server/discover`, `ping`,
 //!   `tools/list`, `resources/list`, and shape-validated
-//!   `tools/call` / `resources/read` frames are forwarded (the
+//!   `tools/call` / `resources/read` frames are forwarded, as are
+//!   `prompts/list` / `resources/templates/list` (the handler
+//!   answers both with empty lists; capability doc §6 item 3) (the
 //!   two resource methods arrived with the MCP Apps surface,
 //!   SEP-1865: the determination board is a `ui://` resource). A
 //!   non-object request is answered `-32600` (the fleet framing
@@ -205,9 +207,12 @@ fn classify(line: &[u8]) -> Action {
                 .map_or(Value::Null, |v| Value::String(v.to_string()));
             Action::Respond(unsupported_version_frame(id, requested))
         }
-        "server/discover" | "ping" | "tools/list" | "resources/list" => {
-            Action::Forward(normalize_params(value))
-        }
+        "server/discover"
+        | "ping"
+        | "tools/list"
+        | "resources/list"
+        | "prompts/list"
+        | "resources/templates/list" => Action::Forward(normalize_params(value)),
         "tools/call" => classify_call(value, id),
         "resources/read" => classify_read(value, id),
         _ => Action::Respond(error_frame(
@@ -537,13 +542,24 @@ mod tests {
 
     #[test]
     fn unknown_and_missing_methods_carry_the_baseline_text() {
-        let frame = "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"prompts/list\",\"params\":{}}";
+        let frame = "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"bogus/method\",\"params\":{}}";
         match classify_str(frame) {
             Action::Respond(f) => {
                 assert_eq!(f["error"]["code"], METHOD_NOT_FOUND);
-                assert_eq!(f["error"]["message"], "method not found: prompts/list");
+                assert_eq!(f["error"]["message"], "method not found: bogus/method");
             }
             other => panic!("expected respond, got {other:?}"),
+        }
+        // prompts/list and resources/templates/list forward to the
+        // handler, which answers empty lists (capability doc §6.3).
+        for frame in [
+            json!({"id": 5, "method": "prompts/list", "params": {"_meta": modern_meta()}}),
+            json!({"id": 6, "method": "resources/templates/list", "params": {"_meta": modern_meta()}}),
+        ] {
+            match classify_json(&frame) {
+                Action::Forward(_) => {}
+                other => panic!("expected forward for {frame}, got {other:?}"),
+            }
         }
         // Id present, no method: the baseline answered -32601 with
         // an empty name (it did NOT drop response-shaped frames).

@@ -36,9 +36,10 @@ use std::sync::Arc;
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ExtensionCapabilities,
-    Implementation, InitializeResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
-    ProtocolVersion, ReadResourceRequestParams, ReadResourceResult, ResourceContents,
-    ServerCapabilities, Tool, ToolAnnotations,
+    Implementation, InitializeResult, ListPromptsResult, ListResourceTemplatesResult,
+    ListResourcesResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
+    ReadResourceRequestParams, ReadResourceResult, ResourceContents, ServerCapabilities, Tool,
+    ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -115,6 +116,19 @@ fn tool_definitions_for(profile: &ToolProfile) -> Vec<Tool> {
         .collect()
 }
 
+/// The server instructions (capability doc §1, verbatim):
+/// 1,808 chars total, first line 215 chars.
+const INSTRUCTIONS: &str = concat!(
+    "Call neemu only for screened-work extraction: register, validate, and screen a work before any extraction, and read every gate refusal as final — a non-cleared work yields no faces, dialogue, acts, or voice records.\n",
+    "Neemu is NTRanch's media-extraction server: screened works in, FaceObservation, DialogueLine, ActRecord, SceneUnderstanding, and voice records out, held in a file-backed registry under tier and screening gates.\n",
+    "A bare launch serves only the core profile (neemu_list_records, neemu_export). The other tools exist only under their launch packs — intake, image, acts, voice — or --profile full. If a tool is absent from tools/list it is unknown to this process: relaunch with the pack; do not retry the call.\n",
+    "Order matters: neemu_register_work first (Tier T requires rights evidence in the call), then neemu_validate_ingest to mint the preflight the extraction tools require, then neemu_screen_work. Screening is fail-closed: a blocklist hit, any risk flag, or no positive adult evidence excludes the work, with the reason recorded.\n",
+    "Export is tier-checked: training bundles refuse Tier A material (tier_refusal names the blocker); analysis bundles accept either tier. Voice derivation requires a CLONABLE clonability verdict, and a complete ConsentArtifact is a hard gate on the rights axis.\n",
+    "If the task is not about a registered work or its records, do not call neemu at all.\n",
+    "Gate refusals arrive as isError results carrying a typed error.kind: read the refusal by name and stop — it is the gate working, not an error to route around. Malformed arguments are protocol errors (-32602), a different category.\n",
+    "Work ids and record ids come only from neemu_register_work and neemu_list_records responses, exactly as returned. If an id does not resolve, list again; never invent or approximate an id.",
+);
+
 fn text_result(text: String, is_error: bool) -> CallToolResult {
     let content = vec![ContentBlock::text(text)];
     if is_error {
@@ -122,6 +136,18 @@ fn text_result(text: String, is_error: bool) -> CallToolResult {
     } else {
         CallToolResult::success(content)
     }
+}
+
+/// Success path: the same payload as the text block, also returned
+/// as `structuredContent` so the `outputSchema` every tool declares
+/// (capability doc §5) is true on the wire. Error results stay
+/// text-only by design — the success schema does not describe a
+/// gate refusal.
+fn structured_result(value: Value) -> CallToolResult {
+    let text = serde_json::to_string(&value).unwrap_or_default();
+    let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+    result.structured_content = Some(value);
+    result
 }
 
 /// The server handler. Owns the registry handle the baseline's
@@ -173,6 +199,7 @@ impl ServerHandler for NeemuServer {
         info.protocol_version = ProtocolVersion::V_2026_07_28;
         info.capabilities = capabilities;
         info.server_info = server_info;
+        info.instructions = Some(INSTRUCTIONS.to_string());
         info
     }
 
@@ -189,6 +216,26 @@ impl ServerHandler for NeemuServer {
             tools: tool_definitions_for(&self.profile),
             ..Default::default()
         })
+    }
+
+    async fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, ErrorData> {
+        // No prompts are defined (capability doc §2): answer an
+        // empty list, not a method error.
+        Ok(ListPromptsResult::default())
+    }
+
+    async fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, ErrorData> {
+        // The one resource is a fixed URI with no template
+        // variables (capability doc §4): empty list.
+        Ok(ListResourceTemplatesResult::default())
     }
 
     async fn list_resources(
@@ -250,7 +297,7 @@ impl ServerHandler for NeemuServer {
         // the same ordering.
         let _serialized = self.dispatch.lock().await;
         let result = match tools::call_tool(&self.neemu, &name, &arguments) {
-            Ok(value) => text_result(serde_json::to_string(&value).unwrap_or_default(), false),
+            Ok(value) => structured_result(value),
             Err(CallError::Gate(error)) => text_result(
                 serde_json::to_string(&error.to_json()).unwrap_or_default(),
                 true,
@@ -296,6 +343,26 @@ mod tests {
             assert_eq!(served["description"], baseline["description"]);
             assert_eq!(served["annotations"], baseline["annotations"]);
         }
+    }
+
+    #[test]
+    fn instructions_are_wired_with_the_docs_counts() {
+        assert_eq!(INSTRUCTIONS.chars().count(), 1808);
+        assert_eq!(
+            INSTRUCTIONS.lines().next().map(|l| l.chars().count()),
+            Some(215)
+        );
+    }
+
+    #[test]
+    fn structured_result_carries_structured_content() {
+        let value = serde_json::json!({"total": 0, "records": [], "partial": false});
+        let result = structured_result(value.clone());
+        assert_eq!(result.structured_content, Some(value));
+        assert_eq!(result.is_error, Some(false));
+        // Error results stay text-only (capability doc \u00a75).
+        let err = text_result("refusal".to_string(), true);
+        assert_eq!(err.structured_content, None);
     }
 
     #[test]
