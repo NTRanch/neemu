@@ -27,6 +27,7 @@ pub mod accents;
 pub mod acts;
 pub mod app;
 pub mod blocklist;
+pub mod config;
 pub mod guard;
 pub mod media;
 pub mod profile;

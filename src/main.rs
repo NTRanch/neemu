@@ -7,11 +7,13 @@
 //! (SPEC §5, Tiger MCP Rule 6) — the two categories never mix.
 //!
 //! Registry root: `--home <dir>`, else `$NEEMU_HOME`, else
+//! `home` in the XDG config file (see [`neemu::config`]), else
 //! `$XDG_DATA_HOME/neemu` or `~/.local/share/neemu`.
 //!
 //! Tool profile (D-934): `--profile <spec>`, else
-//! `$NEEMU_TOOL_PROFILE`, else `tool_profile` in the registry
-//! root's `neemu.toml`, else the default `core` profile. The
+//! `$NEEMU_TOOL_PROFILE`, else `tool_profile` in the XDG config
+//! file, else `tool_profile` in the registry root's
+//! `neemu.toml`, else the default `core` profile. The
 //! profile scopes the whole served catalog for the process; an
 //! invalid spec is a startup error (fail closed), never a silent
 //! fall back to the full surface.
@@ -30,6 +32,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use neemu::config::Config;
 use neemu::guard;
 use neemu::profile::{config_tool_profile, ToolProfile};
 use neemu::server::NeemuServer;
@@ -38,12 +41,26 @@ use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::ServiceExt;
 use tokio::sync::Mutex;
 
-/// Duplex buffer between the era guard and the SDK service. Request
-/// lines can reach the 4 MiB line bound; the SDK consumes
-/// incrementally, so this only needs to cover response bursts.
-const DUPLEX_BUFFER_BYTES: usize = 1024 * 1024;
+/// The `--config` argument's value, if the flag is present.
+/// A trailing flag with no value is a startup error, not a
+/// silent default.
+fn config_argument() -> Result<Option<PathBuf>, String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--config" {
+            return match args.next() {
+                Some(value) => Ok(Some(PathBuf::from(value))),
+                None => Err("--config requires a value".to_string()),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("--config=") {
+            return Ok(Some(PathBuf::from(value)));
+        }
+    }
+    Ok(None)
+}
 
-fn registry_root() -> PathBuf {
+fn registry_root(config: &Config) -> PathBuf {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--home" {
@@ -56,6 +73,9 @@ fn registry_root() -> PathBuf {
         if !home.is_empty() {
             return PathBuf::from(home);
         }
+    }
+    if let Some(home) = &config.home {
+        return home.clone();
     }
     if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
         if !xdg.is_empty() {
@@ -89,24 +109,26 @@ fn profile_argument() -> Result<Option<String>, String> {
 }
 
 /// Resolve the launch tool profile by precedence (argument →
-/// `NEEMU_TOOL_PROFILE` → `tool_profile` in the registry root's
-/// `neemu.toml` → default `core`). A present-but-unreadable or
-/// malformed config file fails closed.
-fn launch_profile(root: &std::path::Path) -> Result<ToolProfile, String> {
+/// `NEEMU_TOOL_PROFILE` → `tool_profile` in the XDG config file
+/// → `tool_profile` in the registry root's `neemu.toml` →
+/// default `core`). A present-but-unreadable or malformed
+/// config file fails closed.
+fn launch_profile(root: &std::path::Path, config: &Config) -> Result<ToolProfile, String> {
     let argument = profile_argument()?;
     let environment = std::env::var("NEEMU_TOOL_PROFILE").ok();
     let config_path = root.join("neemu.toml");
-    let config = match std::fs::read_to_string(&config_path) {
+    let registry = match std::fs::read_to_string(&config_path) {
         Ok(contents) => config_tool_profile(&contents).map_err(|error| error.to_string())?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => {
             return Err(format!("cannot read config at {config_path:?}: {error}"));
         }
     };
+    let file = config.tool_profile.clone().or(registry);
     ToolProfile::resolve(
         argument.as_deref(),
         environment.as_deref(),
-        config.as_deref(),
+        file.as_deref(),
     )
     .map_err(|error| error.to_string())
 }
@@ -114,8 +136,19 @@ fn launch_profile(root: &std::path::Path) -> Result<ToolProfile, String> {
 fn main() -> ExitCode {
     // The baseline opened the registry before reading a single
     // frame and failed fast when it could not; keep that contract.
-    let root = registry_root();
-    let profile = match launch_profile(&root) {
+    let config = match config_argument()
+        .and_then(|flag| {
+            let path = flag.unwrap_or_else(neemu::config::default_config_path);
+            Config::load(&path)
+        }) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("neemu: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let root = registry_root(&config);
+    let profile = match launch_profile(&root, &config) {
         Ok(profile) => profile,
         Err(error) => {
             eprintln!("neemu: {error}");
@@ -139,7 +172,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run(neemu, profile)) {
+    match runtime.block_on(run(neemu, profile, config.duplex_buffer_bytes)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("neemu: serve loop ended: {error}");
@@ -153,8 +186,12 @@ fn main() -> ExitCode {
 /// back to stdout through the same lock the guard writes with. When
 /// the serve ends (stdin EOF), the process exits — the baseline
 /// front end's exit contract.
-async fn run(neemu: Neemu, profile: ToolProfile) -> std::io::Result<()> {
-    let (client_side, server_side) = tokio::io::duplex(DUPLEX_BUFFER_BYTES);
+async fn run(
+    neemu: Neemu,
+    profile: ToolProfile,
+    duplex_buffer_bytes: usize,
+) -> std::io::Result<()> {
+    let (client_side, server_side) = tokio::io::duplex(duplex_buffer_bytes);
     let (server_read, server_write) = tokio::io::split(server_side);
     let (client_read, client_write) = tokio::io::split(client_side);
     let stdout: guard::SharedStdout = Arc::new(Mutex::new(tokio::io::stdout()));
