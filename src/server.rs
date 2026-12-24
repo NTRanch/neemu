@@ -318,6 +318,60 @@ impl ServerHandler for NeemuServer {
 mod tests {
     use super::*;
 
+    /// Budget test (token diet 2026-12-23): the DEFAULT (core)
+    /// profile's served payload stays on the diet. Instrument of
+    /// record: cl100k_base over `json.dumps(tools)` of the served
+    /// array — budget 2,500 tokens; full surface before 7,857,
+    /// bare default before 7,857 (the XDG config pinned
+    /// `tool_profile = "full"`), core after the diet measured by
+    /// the live probe in the lane record. This test pins the
+    /// achieved dieted size (compact serialized bytes and total
+    /// description chars of the core tools, reconstructed exactly
+    /// as `tool_definitions_for` serves them) so the diet cannot
+    /// silently regrow; it does not pin 2,500 directly because the
+    /// unit instrument is bytes/chars, not the tokenizer.
+    #[test]
+    fn core_profile_payload_stays_on_the_diet() {
+        let tools = tool_definitions_for(&ToolProfile::core());
+        assert_eq!(tools.len(), 2);
+        let served = serde_json::to_string(&serde_json::json!(tools))
+            .expect("served tools serialize");
+        let mut desc_chars = 0usize;
+        fn count_descriptions(value: &Value, total: &mut usize) {
+            match value {
+                Value::Object(map) => {
+                    for (key, inner) in map {
+                        if key == "description" {
+                            if let Some(text) = inner.as_str() {
+                                *total += text.len();
+                            }
+                        } else {
+                            count_descriptions(inner, total);
+                        }
+                    }
+                }
+                Value::Array(items) => {
+                    for item in items {
+                        count_descriptions(item, total);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for tool in &tools {
+            count_descriptions(&serde_json::json!(tool), &mut desc_chars);
+        }
+        assert!(
+            served.len() <= 2_100,
+            "core payload regrew: {} bytes",
+            served.len()
+        );
+        assert!(
+            desc_chars <= 450,
+            "core description prose regrew: {desc_chars} chars"
+        );
+    }
+
     #[test]
     fn catalog_matches_the_baseline_definitions() {
         let served: Vec<String> = tool_definitions()

@@ -26,11 +26,11 @@ fn string_field(description: &str) -> Value {
 }
 
 fn work_id_field() -> Value {
-    string_field("Work id from neemu_register_work.")
+    string_field("Work id.")
 }
 
 fn preflight_field() -> Value {
-    string_field("PreflightRecord id (neemu_validate_ingest); extraction requires a passing one.")
+    string_field("Passing PreflightRecord id (from neemu_validate_ingest).")
 }
 
 /// The served tool definitions (`tools/list` payload).
@@ -38,11 +38,11 @@ pub fn tool_definitions() -> Value {
     json!([
         {
             "name": "neemu_register_work",
-            "description": "Register a page-sequence work. Hashes all media; idempotent by content hash. Tier T requires rights evidence in the call.",
+            "description": "Register a page-sequence work; hashes media, idempotent by content hash. Tier T requires rights evidence.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "title": string_field("Work title (blocklist-screened)."),
+                    "title": string_field("Title (blocklist-screened)."),
                     "tags": { "type": "array", "items": { "type": "string" }, "description": "Work tags (screened with title)." },
                     "series": string_field("Series name."),
                     "source": {
@@ -53,8 +53,8 @@ pub fn tool_definitions() -> Value {
                         },
                         "required": ["kind", "ref"]
                     },
-                    "media_dir": string_field("Directory of page images (png/jpg/jpeg/webp/gif)."),
-                    "tier_claim": { "type": "string", "enum": ["A", "T"], "description": "A = analysis; T = training-cleared (evidence required)." },
+                    "media_dir": string_field("Page-image directory (png/jpg/jpeg/webp/gif)."),
+                    "tier_claim": { "type": "string", "enum": ["A", "T"], "description": "A=analysis; T=training-cleared (evidence required)." },
                     "rights_evidence": {
                         "type": "array",
                         "items": {
@@ -65,7 +65,7 @@ pub fn tool_definitions() -> Value {
                             },
                             "required": ["kind", "ref"]
                         },
-                        "description": "Required for a tier T claim."
+                        "description": "Tier T only: rights evidence."
                     }
                 },
                 "required": ["title", "source", "media_dir", "tier_claim"],
@@ -84,7 +84,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_validate_ingest",
-            "description": "Validate-first pre-flight (SPEC 3.16): access/hash/format/bounds re-check + blocklist floor; mints the PreflightRecord extraction requires.",
+            "description": "Pre-flight: access/hash/format/bounds + blocklist re-check; mints the PreflightRecord extraction requires.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "work_id": work_id_field() },
@@ -103,7 +103,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_screen_work",
-            "description": "Record the screen determination (SPEC 2.1). Fail-closed: blocklist hit, any risk flag, or no positive adult evidence excludes, reason recorded.",
+            "description": "Record screen determination. Fail-closed: blocklist hit, any risk flag, or no positive adult evidence excludes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -121,7 +121,7 @@ pub fn tool_definitions() -> Value {
                                     },
                                     "required": ["kind", "detail"]
                                 },
-                                "description": "Positive adult-coding evidence; one entry required to clear."
+                                "description": "Positive adult evidence; one entry required to clear."
                             },
                             "school_coded": { "type": "boolean" },
                             "age_stated_under_18": { "type": "boolean" },
@@ -146,7 +146,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_enrich",
-            "description": "System-0 enrichment (SPEC 3.15): record caller-supplied candidate source data as an advisory EnrichmentBundle. Never a determination; never clears or overrides a screen. Batch form: items[] with per-item errors + resume cursor.",
+            "description": "Record caller-supplied candidate data as an advisory EnrichmentBundle; never a determination, never clears/overrides a screen. Batch: items[] with per-item errors + resume cursor.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -156,16 +156,16 @@ pub fn tool_definitions() -> Value {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "source": string_field("Source name (SauceNAO-class similarity results are leads, never citations)."),
-                                "match_key": string_field("Identity key this source asserts (title / circle / external id)."),
+                                "source": string_field("Source name (similarity results are leads, never citations)."),
+                                "match_key": string_field("Identity key asserted (title/circle/external id)."),
                                 "match_evidence": string_field("What the match rests on."),
-                                "retrieved_at": string_field("Retrieval timestamp (caller-stamped; neemu never fetches)."),
-                                "basis": { "type": "string", "enum": ["resolved_record", "lead"], "description": "resolved_record = citable; lead = pointer only." },
-                                "similarity": { "type": "number", "description": "Similarity score when the source reports one (<0.90 forces lead)." },
-                                "tags": { "type": "array", "items": { "type": "string" }, "description": "Candidate tags; enter the bundle only from resolved_record sources." },
-                                "escalation_flags": { "type": "array", "items": { "type": "string" }, "description": "Caller-declared escalation signals (single-source, never cancelled)." },
-                                "translated": { "type": "boolean", "description": "Tags are translated-tag data (CC BY-NC-SA): stamped non-commercial." },
-                                "payload": { "description": "Source payload, stored verbatim + flagged untrusted." }
+                                "retrieved_at": string_field("Retrieval time (caller-stamped; never fetched)."),
+                                "basis": { "type": "string", "enum": ["resolved_record", "lead"], "description": "resolved_record=citable; lead=pointer only." },
+                                "similarity": { "type": "number", "description": "Similarity if reported (<0.90 forces lead)." },
+                                "tags": { "type": "array", "items": { "type": "string" }, "description": "Candidate tags; only from resolved_record sources." },
+                                "escalation_flags": { "type": "array", "items": { "type": "string" }, "description": "Escalation signals (single-source, never cancelled)." },
+                                "translated": { "type": "boolean", "description": "Translated-tag data (CC BY-NC-SA): stamped non-commercial." },
+                                "payload": { "description": "Payload, stored verbatim, flagged untrusted." }
                             },
                             "required": ["source", "match_key"],
                             "additionalProperties": false
@@ -192,9 +192,9 @@ pub fn tool_definitions() -> Value {
                             "required": ["version"],
                             "additionalProperties": false
                         },
-                        "description": "Version chain; a tag change across versions is an escalation signal."
+                        "description": "Version chain; tag change across versions is an escalation signal."
                     },
-                    "items": { "type": "array", "description": "Batch form: array of per-work enrich objects (same fields); order-preserving, per-item errors, resume cursor." },
+                    "items": { "type": "array", "description": "Batch: per-work enrich objects; order-preserving, per-item errors, resume cursor." },
                     "resume_cursor": {
                         "type": "object",
                         "properties": { "next_index": { "type": "integer", "minimum": 0 } },
@@ -216,13 +216,13 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_segment_scene",
-            "description": "Deterministic page segmentation into scenes (boundary: dimension change or max-pages) + file-metric metadata. Read-only; stable scene ids. Paginated.",
+            "description": "Segment pages into scenes deterministically (dimension change or max-pages) + file metrics. Read-only, stable ids, paginated.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "preflight_id": preflight_field(),
-                    "max_pages_per_scene": { "type": "integer", "minimum": 1, "maximum": 64, "description": "Segmentation parameter (default 24), recorded." },
+                    "max_pages_per_scene": { "type": "integer", "minimum": 1, "maximum": 64, "description": "Max pages/scene (default 24)." },
                     "offset": { "type": "integer", "minimum": 0, "description": "First scene (default 0)." },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 64, "description": "Max scenes (default 32)." }
                 },
@@ -242,7 +242,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_extract_faces",
-            "description": "Mint FaceObservation records for a page range from caller grid-read / model-estimate measurements. Validates 8 channels, F-code or new-candidate, basis, lineage caps. Oversize ranges: declared partial.",
+            "description": "Mint FaceObservations for a page range from caller measurements; validates 8 channels, F-code/new-candidate, basis, lineage caps. Oversize: declared partial.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -271,11 +271,11 @@ pub fn tool_definitions() -> Value {
                                     },
                                     "required": ["gaze", "pupils", "crossing", "lids", "brows", "mouth", "flush", "secondary"]
                                 },
-                                "f_code": { "type": ["string", "null"], "description": "F-01..F-12, or null + new_candidate." },
+                                "f_code": { "type": ["string", "null"], "description": "F-01..F-12 or null+new_candidate." },
                                 "new_candidate": {
                                     "type": "object",
                                     "properties": {
-                                        "channels": { "type": "object", "description": "Full 8-channel description." },
+                                        "channels": { "type": "object", "description": "8-channel description." },
                                         "beats": { "type": "array", "items": { "type": "string" }, "description": "Beats the state carries." },
                                         "proposed_code": string_field("Proposed code (no F-01..F-12 collision).")
                                     },
@@ -288,7 +288,7 @@ pub fn tool_definitions() -> Value {
                                         "code_license": string_field("Model code license (delta 5)."),
                                         "weights_license": string_field("Model weights license (delta 5)."),
                                         "training_data_licenses": { "type": "array", "items": { "type": "string" } },
-                                        "trained_on": { "type": "array", "items": { "type": "string" }, "description": "Training lineages (delta-6 cap)." }
+                                        "trained_on": { "type": "array", "items": { "type": "string" }, "description": "Training lineages (cap 6)." }
                                     },
                                     "required": ["code_license", "weights_license", "training_data_licenses"]
                                 }
@@ -313,7 +313,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_extract_dialogue",
-            "description": "Mint DialogueLine records for a page range from caller-transcribed lines ([unclear] = illegible, never guessed). Word-level nesting (delta 8) + known_limitations.",
+            "description": "Mint DialogueLines for a page range from caller transcriptions ([unclear]=illegible, never guessed). Word nesting + known_limitations.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -328,9 +328,9 @@ pub fn tool_definitions() -> Value {
                             "properties": {
                                 "page": { "type": "integer", "minimum": 0 },
                                 "speaker": string_field("Character slot/name."),
-                                "text": string_field("Exact transcription; [unclear] for illegible."),
+                                "text": string_field("Transcription; [unclear] if illegible."),
                                 "beat": string_field("Scene context, one line."),
-                                "face_ref": string_field("FaceObservation id this line lands in.")
+                                "face_ref": string_field("FaceObservation id.")
                             },
                             "required": ["page", "speaker", "text"],
                             "additionalProperties": false
@@ -352,20 +352,20 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_extract_acts",
-            "description": "Mint ActRecord(s) for one deterministic scene (SPEC 3.3): ACT code resolved against the registry seed (unknown codes enter as candidates, unmapped codes labelled, none dropped), contact pairs in the D-076 collider/compliance vocabulary.",
+            "description": "Mint ActRecords for one scene: ACT codes resolved against the registry seed (unknown= candidates, unmapped labelled, none dropped); contact pairs in D-076 vocabulary.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "preflight_id": preflight_field(),
-                    "scene_id": string_field("Deterministic scene id from neemu_segment_scene."),
-                    "max_pages_per_scene": { "type": "integer", "minimum": 1, "maximum": 64, "description": "Must match the segmentation the scene id came from." },
+                    "scene_id": string_field("Scene id from neemu_segment_scene."),
+                    "max_pages_per_scene": { "type": "integer", "minimum": 1, "maximum": 64, "description": "Must match the scene id's segmentation." },
                     "acts": {
                         "type": "array",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "act_code": string_field("ACT code (B-canon / KISS / M-01 / SOLO; unknown codes become candidates)."),
+                                "act_code": string_field("ACT code; unknown codes become candidates."),
                                 "participants": {
                                     "type": "array",
                                     "items": {
@@ -440,13 +440,13 @@ pub fn tool_definitions() -> Value {
                                         "type": "object",
                                         "properties": {
                                             "beat": { "type": "string" },
-                                            "ref": string_field("F-code or FaceObservation record id.")
+                                            "ref": string_field("F-code or FaceObservation id.")
                                         },
                                         "required": ["beat", "ref"],
                                         "additionalProperties": false
                                     }
                                 },
-                                "sfx_hooks": { "type": "array", "items": { "type": "string" }, "description": "Torori cue refs (e.g. pair.torori.*)." },
+                                "sfx_hooks": { "type": "array", "items": { "type": "string" }, "description": "Torori cue refs (pair.torori.*)." },
                                 "props": { "type": "array", "items": { "type": "string" } }
                             },
                             "required": ["act_code"],
@@ -470,7 +470,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_analyze_voice",
-            "description": "Analyse voice segments of a cleared work's audio/video (SPEC 3.4): server-measured WAV envelope features (duration, pauses, breath candidates, clipping) + caller transcript/features range-checked against torori's frozen conditioning ranges; mints VoicePerformanceRecords. No playback path exists.",
+            "description": "Analyse voice segments of a cleared work: server WAV envelope features + caller transcript/features range-checked against torori's frozen ranges; mints VoicePerformanceRecords. No playback.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -487,18 +487,18 @@ pub fn tool_definitions() -> Value {
                                 "end_s": { "type": "number", "exclusiveMinimum": 0 },
                                 "speaker": string_field("Speaker label."),
                                 "segment_kind": { "type": "string", "enum": ["speech", "non_speech"] },
-                                "transcript": string_field("Speech only: caller-side ASR transcript (pinned pipeline)."),
-                                "non_speech_class": string_field("Non-speech only: class label, recorded as [non-speech: <class>]."),
+                                "transcript": string_field("Speech only: ASR transcript."),
+                                "non_speech_class": string_field("Non-speech only: class label."),
                                 "scene_function": string_field("What the segment does in the scene."),
-                                "is_fragment": { "type": "boolean", "description": "Breath-bracket source: a fragment implies Required." },
+                                "is_fragment": { "type": "boolean", "description": "Fragment implies breath Required." },
                                 "features": {
                                     "type": "object",
-                                    "description": "Caller-measured features (f0_median_hz, f0_range_semitones, f0_contour_class, tempo_syllables_per_sec, pause_structure, breathiness, roughness, grade, snr_db); range-checked, never re-derived.",
+                                    "description": "Caller features (f0_median_hz, f0_range_semitones, f0_contour_class, tempo_syllables_per_sec, pause_structure, breathiness, roughness, grade, snr_db); range-checked.",
                                     "additionalProperties": true
                                 },
                                 "accent_heard": {
                                     "type": "object",
-                                    "description": "Delta-9 shape: distribution over registry profiles + top1 + margin + intensity; top1 must be the distribution argmax.",
+                                    "description": "{distribution over registry profiles, top1, margin, intensity}; top1 must be argmax.",
                                     "additionalProperties": true
                                 }
                             },
@@ -522,7 +522,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_assess_voice_clonability",
-            "description": "Two-axis clonability verdict over one speaker's VoicePerformanceRecords (SPEC 3.10). Rights axis: a complete ConsentArtifact is a hard gate - absent or incomplete is a typed rights_artifact_missing refusal, never a pass; unknown rights basis fails the axis. Technical axis measured against constants recorded on the record. Verdict CLONABLE / NOT-CLONABLE; assessments are immutable and supersede by reference.",
+            "description": "Clonability verdict for one speaker. Rights axis: complete ConsentArtifact is a hard gate (absent/incomplete=rights_artifact_missing refusal); unknown rights basis fails. Verdict CLONABLE/NOT-CLONABLE; immutable, supersede by reference.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -531,16 +531,16 @@ pub fn tool_definitions() -> Value {
                     "voice_record_ids": { "type": "array", "items": { "type": "string" }, "description": "VoicePerformanceRecord ids, one speaker (max 64)." },
                     "consent_artifact": {
                         "type": "object",
-                        "description": "ConsentArtifact: written_permission_ref, disclosure_version_given, consent_recording_hash (sha256 hex), consent_vs_training_speaker_match (verified|failed|not_run), approved_use_scope, retained_until. All six required.",
+                        "description": "ConsentArtifact {written_permission_ref, disclosure_version_given, consent_recording_hash (sha256), consent_vs_training_speaker_match (verified|failed|not_run), approved_use_scope, retained_until}; all required.",
                         "additionalProperties": true
                     },
                     "rights_basis": {
                         "type": "object",
-                        "description": "The right relied on: {basis, evidence_ref}. Absent = unknown basis = rights axis FAIL.",
+                        "description": "{basis, evidence_ref}; absent=unknown=rights FAIL.",
                         "additionalProperties": true
                     },
-                    "presence_verified": { "type": "boolean", "description": "A separate liveness/presence fact; with a complete artifact it raises the rights-evidence class to 'strong'. Never substitutes for the artifact." },
-                    "supersedes": string_field("Prior assessment record id this one supersedes.")
+                    "presence_verified": { "type": "boolean", "description": "Liveness fact; with a complete artifact raises rights class to 'strong'. Never substitutes for it." },
+                    "supersedes": string_field("Prior assessment id superseded.")
                 },
                 "required": ["work_id", "preflight_id", "voice_record_ids"],
                 "additionalProperties": false
@@ -557,21 +557,21 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_derive_voice",
-            "description": "Derive a NEW estate VoiceIdentity from a CLONABLE assessment (SPEC 3.11): adaptation plan mandatory (an identity plan refuses), derivation class checked against the assessment's rights-evidence class (delta 3, refusal_gate_tier), engine license evaluated at derivation time and fails closed (delta 4). Output carries an embedded watermark whose payload is the derivation record id (delta 14).",
+            "description": "Derive a NEW VoiceIdentity from a CLONABLE assessment: adaptation plan mandatory (identity plan refuses), class checked against rights-evidence class, engine license checked fail-closed. Watermark payload = derivation record id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "preflight_id": preflight_field(),
-                    "assessment_id": string_field("voice_clonability_assessment record id (verdict must be CLONABLE)."),
-                    "derivation_class": { "type": "string", "enum": ["characterisation-only", "adapted-derivation", "high-fidelity"], "description": "Default adapted-derivation. high-fidelity requires 'strong' rights evidence." },
+                    "assessment_id": string_field("Assessment id (must be CLONABLE)."),
+                    "derivation_class": { "type": "string", "enum": ["characterisation-only", "adapted-derivation", "high-fidelity"], "description": "Default adapted-derivation; high-fidelity needs 'strong' rights." },
                     "adaptation": {
                         "type": "object",
                         "properties": {
                             "pitch_semitones": { "type": "number", "minimum": -12, "maximum": 12 },
                             "formant_ratio": { "type": "number", "minimum": 0.5, "maximum": 2.0 },
-                            "tempo_character": string_field("Tempo character (\"unchanged\" counts toward an identity plan)."),
-                            "accent_target": string_field("Accent registry profile id, or null.")
+                            "tempo_character": string_field("Tempo character ('unchanged' counts toward identity plan)."),
+                            "accent_target": string_field("Accent profile id or null.")
                         },
                         "required": ["pitch_semitones", "formant_ratio", "tempo_character"],
                         "additionalProperties": false
@@ -587,7 +587,7 @@ pub fn tool_definitions() -> Value {
                         "required": ["engine", "license", "license_alive", "commercial_ok"],
                         "additionalProperties": false
                     },
-                    "target_identity": string_field("New estate identity ref (never the source speaker)."),
+                    "target_identity": string_field("New identity ref (never source speaker)."),
                     "design_targets": {
                         "type": "object",
                         "properties": {
@@ -616,27 +616,27 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_emit_torori_cue",
-            "description": "Emit a torori cue bundle (bundle.ron, frozen format) from dialogue lines (SPEC 3.5): delivery normalised to torori's frozen conditioning schema, ranges refused never clamped, target_voice REQUIRED and must resolve to an estate VoiceIdentity - never a source performer. File bundles only; neemu never calls torori.",
+            "description": "Emit a torori cue bundle (bundle.ron) from dialogue lines: delivery normalised to torori's frozen schema, ranges refused never clamped; target_voice must resolve to an estate VoiceIdentity, never a source performer. Files only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "preflight_id": preflight_field(),
-                    "target_voice": string_field("Estate VoiceIdentity identity_ref."),
+                    "target_voice": string_field("VoiceIdentity identity_ref."),
                     "cues": {
                         "type": "array",
-                        "description": "Cues (max 64, torori's bundle cap).",
+                        "description": "Cues (max 64).",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "dialogue_id": string_field("dialogue_line record id; its text becomes the cue text."),
-                                "voice_id": string_field("Optional voice_performance record id (tier + breath defaults)."),
+                                "dialogue_id": string_field("dialogue_line id; its text is the cue text."),
+                                "voice_id": string_field("voice_performance id (tier/breath defaults)."),
                                 "delivery": {
                                     "type": "object",
-                                    "description": "Delivery overrides merged over the line's delivery map; keys restricted to the frozen conditioning DELIVERY set.",
+                                    "description": "Delivery overrides over the line's map; keys limited to frozen DELIVERY set.",
                                     "additionalProperties": true
                                 },
-                                "sfx_pairs": { "type": "array", "items": { "type": "string" }, "description": "Paired SFX names for torori's pairing engine." }
+                                "sfx_pairs": { "type": "array", "items": { "type": "string" }, "description": "Paired SFX names." }
                             },
                             "required": ["dialogue_id"],
                             "additionalProperties": false
@@ -659,13 +659,13 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_understand_scene",
-            "description": "Mint a SceneUnderstanding over one deterministic scene (SPEC 3.6, delta 12): beats + machinery + dynamics, every claim carrying evidence refs that must resolve to this work's records - an unlinked claim is an evidence_refusal. Attaches only; never creates/merges/splits scenes.",
+            "description": "Mint a SceneUnderstanding for one scene: beats+machinery+dynamics; every claim's evidence refs must resolve to this work's records (unlinked=evidence_refusal). Attaches only; never creates/merges/splits scenes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "preflight_id": preflight_field(),
-                    "scene_id": string_field("Deterministic scene id from neemu_segment_scene."),
+                    "scene_id": string_field("Scene id from neemu_segment_scene."),
                     "max_pages_per_scene": { "type": "integer", "minimum": 1, "maximum": 64 },
                     "beats": {
                         "type": "array",
@@ -676,7 +676,7 @@ pub fn tool_definitions() -> Value {
                                 "page_start": { "type": "integer", "minimum": 0 },
                                 "page_end": { "type": "integer", "minimum": 0 },
                                 "summary": string_field("One-line beat summary."),
-                                "evidence_refs": { "type": "array", "items": { "type": "string" }, "description": "Record ids evidencing this beat (required, non-empty)." }
+                                "evidence_refs": { "type": "array", "items": { "type": "string" }, "description": "Evidence record ids (required, non-empty)." }
                             },
                             "required": ["type", "page_start", "page_end", "evidence_refs"],
                             "additionalProperties": false
@@ -686,8 +686,8 @@ pub fn tool_definitions() -> Value {
                         "type": "object",
                         "properties": {
                             "mechanism": { "type": "string", "enum": ["device", "app", "eye_contact", "drug", "magic", "voice", "other"] },
-                            "stage_model": string_field("How control deepens (the caller's read)."),
-                            "reset_wakener": { "type": "string", "enum": ["present", "absent"], "description": "Present-or-absent is itself a recorded finding." },
+                            "stage_model": string_field("How control deepens."),
+                            "reset_wakener": { "type": "string", "enum": ["present", "absent"], "description": "Present/absent is a recorded finding." },
                             "reset_detail": string_field("Reset/wakener detail when present."),
                             "evidence_refs": { "type": "array", "items": { "type": "string" } }
                         },
@@ -734,12 +734,12 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_list_records",
-            "description": "Bounded paginated record listing by kind, server-computed counts. Gate records stay listable on excluded works (refusal trail); extraction kinds on a non-cleared work refuse.",
+            "description": "List records by kind, paginated, with counts. Gate records listable on excluded works; extraction kinds on non-cleared works refuse.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
-                    "kind": { "type": "string", "enum": ["preflight", "screen", "enrichment_bundle", "face_observation", "dialogue_line", "act_record", "scene_understanding", "voice_performance", "voice_clonability_assessment", "voice_derivation", "voice_identity", "torori_cue", "torori_cue_bundle", "export_bundle"], "description": "Kind filter (default: all)." },
+                    "kind": { "type": "string", "enum": ["preflight", "screen", "enrichment_bundle", "face_observation", "dialogue_line", "act_record", "scene_understanding", "voice_performance", "voice_clonability_assessment", "voice_derivation", "voice_identity", "torori_cue", "torori_cue_bundle", "export_bundle"], "description": "Kind filter (default all)." },
                     "offset": { "type": "integer", "minimum": 0 },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
                 },
@@ -758,13 +758,13 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "neemu_export",
-            "description": "Tier-checked bundle export of a cleared work's records (file emitted; no registry change). Training bundles refuse Tier A material (tier_refusal names the blocker); analysis accepts either tier.",
+            "description": "Export a cleared work's records to a file bundle (no registry change). Training refuses Tier A (tier_refusal); analysis accepts either tier.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "work_id": work_id_field(),
                     "bundle_kind": { "type": "string", "enum": ["analysis", "training"] },
-                    "record_ids": { "type": "array", "items": { "type": "string" }, "description": "Records to include (default: all extraction records)." }
+                    "record_ids": { "type": "array", "items": { "type": "string" }, "description": "Records to include (default: all extraction)." }
                 },
                 "required": ["work_id", "bundle_kind"],
                 "additionalProperties": false
