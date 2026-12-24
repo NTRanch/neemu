@@ -3,9 +3,9 @@
   "_meta": {
     "io.modelcontextprotocol.registry/publisher-provided": {
       "io.github.NTRanch/neemu/generated-from": {
-        "date": "2026-12-23",
-        "generator": "gunsmith 0.15.0",
-        "sourceCommit": "9b5ebc0"
+        "date": "2026-12-24",
+        "generator": "gunsmith 0.16.0",
+        "sourceCommit": "a6ad523"
       }
     }
   },
@@ -18,7 +18,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.2.0"
+      "version": "0.2.1"
     }
   ],
   "repository": {

@@ -5,9 +5,9 @@
         "description": "This agent's interface is MCP over stdio, not A2A. The card is a capability manifest and discovery record, not an A2A endpoint declaration; no A2A endpoint exists for this agent. The params carry the invocation facts a client config generator needs to wire this server from the card alone.",
         "params": {
           "generatedFrom": {
-            "date": "2026-12-23",
-            "generator": "gunsmith 0.15.0",
-            "sourceCommit": "9b5ebc0"
+            "date": "2026-12-24",
+            "generator": "gunsmith 0.16.0",
+            "sourceCommit": "a6ad523"
           },
           "implementation": "rmcp",
           "interface": "mcp",
@@ -69,7 +69,7 @@
       ]
     },
     {
-      "description": "neemu_analyze_voice: Analyse voice segments of a cleared work: server WAV envelope features + caller transcript/features range-checked against torori's frozen ranges; mints VoicePerformanceRecords; neemu_assess_voice_clonability: Clonability verdict for one speaker; neemu_derive_voice: Derive a NEW VoiceIdentity from a CLONABLE assessment: adaptation plan mandatory (identity plan refuses), class checked against rights-evidence class, engine license checked fail-closed; neemu_emit_torori_cue: Emit a torori cue bundle (bundle; neemu_enrich: Record caller-supplied candidate data as an advisory EnrichmentBundle; never a determination, never clears/overrides a screen; neemu_extract_acts: Mint ActRecords for one scene: ACT codes resolved against the registry seed (unknown= candidates, unmapped labelled, none dropped); contact pairs in D-076 vocabulary; neemu_extract_dialogue: Mint DialogueLines for a page range from caller transcriptions ([unclear]=illegible, never guessed); neemu_extract_faces: Mint FaceObservations for a page range from caller measurements; validates 8 channels, F-code/new-candidate, basis, lineage caps; neemu_register_work: Register a page-sequence work; hashes media, idempotent by content hash; neemu_screen_work: Record screen determination; neemu_segment_scene: Segment pages into scenes deterministically (dimension change or max-pages) + file metrics; neemu_understand_scene: Mint a SceneUnderstanding for one scene: beats+machinery+dynamics; every claim's evidence refs must resolve to this work's records (unlinked=evidence_refusal); neemu_validate_ingest: Pre-flight: access/hash/format/bounds + blocklist re-check; mints the PreflightRecord extraction requires (neemu_analyze_voice, neemu_assess_voice_clonability, neemu_derive_voice, neemu_emit_torori_cue, neemu_enrich, neemu_extract_acts, neemu_extract_dialogue, neemu_extract_faces, neemu_register_work, neemu_screen_work, neemu_segment_scene, neemu_understand_scene, neemu_validate_ingest).",
+      "description": "neemu_analyze_voice: Analyse voice segments of a cleared work: server WAV envelope features + caller transcript/features range-checked against torori's frozen ranges; mints VoicePerformanceRecords; neemu_assess_voice_clonability: Clonability verdict for one speaker; neemu_derive_voice: Derive a NEW VoiceIdentity from a CLONABLE assessment: adaptation plan mandatory (neemu_analyze_voice, neemu_assess_voice_clonability, neemu_derive_voice, neemu_emit_torori_cue, neemu_enrich, neemu_extract_acts, neemu_extract_dialogue, neemu_extract_faces, neemu_register_work, neemu_screen_work, neemu_segment_scene, neemu_understand_scene, neemu_validate_ingest).",
       "id": "neemu-surface",
       "name": "neemu surface",
       "tags": [
