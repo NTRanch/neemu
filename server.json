@@ -18,7 +18,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.2.0"
+      "version": "0.2.1"
     }
   ],
   "repository": {
@@ -26,6 +26,6 @@
     "url": "https://github.com/NTRanch/neemu"
   },
   "title": "Neemu",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "websiteUrl": "https://github.com/NTRanch/neemu"
 }
